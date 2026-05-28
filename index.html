@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VAE Latent Space Explorer — Fashion-MNIST</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ── Loading ──────────────────────────────────────────────────────────── -->
+<div id="loading">
+  <div class="spinner"></div>
+  <h2>Rendering Latent Space Maps…</h2>
+  <p>Decoding 900 latent points for each model — takes about 10–15 seconds</p>
+</div>
+
+<!-- ── Tooltip ──────────────────────────────────────────────────────────── -->
+<div id="tooltip">
+  <img id="tt-img" src="" alt="">
+  <div>
+    <div id="tt-class"></div>
+    <div id="tt-coord"></div>
+    <div id="tt-hint">Click to pin this point</div>
+  </div>
+</div>
+
+<!-- ── Nav ──────────────────────────────────────────────────────────────── -->
+<nav>
+  <span class="nav-brand">VAE Explorer</span>
+  <div class="nav-links">
+    <a href="#how-it-works"  class="nav-link">How it works</a>
+    <a href="#explorer"      class="nav-link">Latent space</a>
+    <a href="#kl-section"    class="nav-link">KL divergence</a>
+    <a href="#comparison"    class="nav-link">VAE vs AE</a>
+    <a href="#interpolation" class="nav-link">Interpolation</a>
+  </div>
+</nav>
+
+<!-- ── Hero ─────────────────────────────────────────────────────────────── -->
+<div id="hero">
+  <div class="hero-tag">Deep Learning Demo with Fashion-MNIST</div>
+  <h1>Variational Autoencoder <em>Latent Space</em> Demo</h1>
+  <p>An interactive visualization of how VAEs learn a structured, continuous latent space and why KL divergence term is important.</p>
+  <a href="#how-it-works" class="cta-link">Start exploring ↓</a>
+</div>
+
+<!-- ── Section 1: How a VAE Works ───────────────────────────────────────── -->
+<section id="how-it-works" class="page-section">
+  <div class="eyebrow">Background</div>
+  <h2 class="sh">How a <span>Variational Autoencoder</span> Works</h2>
+  <p class="lead">
+    A standard autoencoder compresses an image into a small <strong>latent vector</strong> and then reconstructs it.
+    A VAE adds a probabilistic twist: instead of encoding to a single fixed point, it encodes each input as a
+    <strong>Gaussian distribution</strong> — defined by a mean (μ) and a variance (σ²) — and then <em>samples</em>
+    a latent vector <em>z</em> from that distribution before decoding. This small change has profound consequences
+    for the structure of the learned space.
+  </p>
+
+  <!-- Architecture flow -->
+  <div class="arch-flow">
+    <div class="arch-box">
+      <div class="alabel">Input</div>
+      <div class="atitle">Fashion Image</div>
+      <div class="asub">28 × 28 px</div>
+    </div>
+    <div class="arch-sep"><span class="ar">→</span></div>
+    <div class="arch-box">
+      <div class="alabel">Encoder</div>
+      <div class="atitle">Compress</div>
+      <div class="asub">784 → 256 → 128</div>
+    </div>
+    <div class="arch-sep"><span class="ar">→</span></div>
+    <div class="arch-box highlight">
+      <div class="alabel">Latent Space</div>
+      <div class="atitle">Sample z</div>
+      <div class="asub">z = μ + σ · ε &nbsp; ε∼N(0,I)</div>
+    </div>
+    <div class="arch-sep"><span class="ar">→</span></div>
+    <div class="arch-box">
+      <div class="alabel">Decoder</div>
+      <div class="atitle">Reconstruct</div>
+      <div class="asub">2 → 128 → 256 → 784</div>
+    </div>
+    <div class="arch-sep"><span class="ar">→</span></div>
+    <div class="arch-box">
+      <div class="alabel">Output</div>
+      <div class="atitle">Reconstruction</div>
+      <div class="asub">28 × 28 px</div>
+    </div>
+  </div>
+
+  <p style="font-size:.9rem;color:var(--muted);line-height:1.8;max-width:700px;margin-bottom:24px;">
+    The sampling step uses the <strong>reparameterization trick</strong>: instead of sampling directly (which blocks gradients),
+    we compute <em>z = μ + σ · ε</em> where ε is random noise from N(0, I). This lets gradients flow through μ and σ,
+    making the entire network trainable with standard backpropagation.
+    The VAE is trained to minimize two terms simultaneously:
+  </p>
+
+  <!-- ELBO formula -->
+  <div class="formula-box">
+    <div class="flabel">VAE Training Objective — the ELBO (Evidence Lower Bound)</div>
+    <div class="fmain">ℒ = 𝔼[log p(x | z)] &nbsp;−&nbsp; KL( q(z | x) ‖ p(z) )</div>
+    <div class="formula-terms">
+      <div class="fterm">
+        <div class="ftname">① Reconstruction Loss &nbsp; 𝔼[log p(x | z)]</div>
+        <div class="ftdesc">
+          How accurately the decoder re-creates the original image. Computed as binary cross-entropy over all 784 pixels.
+          This is the main learning signal — without it, the model produces garbage.
+        </div>
+      </div>
+      <div class="fterm">
+        <div class="ftname">② KL Divergence &nbsp; KL( q(z | x) ‖ p(z) )</div>
+        <div class="ftdesc">
+          Measures how different the encoder's output distribution is from a standard normal N(0, I).
+          Minimizing it forces all latent distributions to be compact and centered near the origin —
+          eliminating gaps and enabling smooth interpolation.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Concept cards -->
+  <div class="concept-grid">
+    <div class="concept-card blue-top">
+      <div class="ctitle">📐 &nbsp; Reconstruction Loss</div>
+      <div class="ctext">
+        Pixel-by-pixel, how different is the decoded output from the input? This term drives the model
+        to be faithful — a low reconstruction loss means the decoder can accurately reproduce the original clothing image.
+        Without this term, there's no incentive to decode anything meaningful.
+      </div>
+    </div>
+    <div class="concept-card purple-top">
+      <div class="ctitle">🔵 &nbsp; KL Divergence Regularizer</div>
+      <div class="ctext">
+        KL divergence penalizes the encoder for placing its output distributions far from N(0, I).
+        This regularizes the latent space: it prevents clusters from collapsing to sharp points or drifting far apart.
+        The result is a <em>smooth, continuous</em> space where every region decodes to something plausible —
+        enabling meaningful interpolation and generation.
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ── Section 2: Latent Space Explorer ─────────────────────────────────── -->
+<section id="explorer" class="page-section">
+  <div class="eyebrow">Interactive Demo</div>
+  <h2 class="sh">Explore the <span>VAE Latent Space</span></h2>
+  <p class="lead">
+    This VAE was trained on Fashion-MNIST with a <strong>2-dimensional latent space</strong>, so we can visualize it directly.
+    Every point (z₁, z₂) in the grid below is a possible latent vector. The background image is generated by decoding
+    a 30×30 grid of points covering z₁, z₂ ∈ [−3, 3]. The colored dots show where 1,000 real test images land after being encoded.
+  </p>
+
+  <div class="explorer-grid">
+    <!-- Canvas -->
+    <div>
+      <div class="canvas-wrap" id="wrap-main">
+        <canvas id="map-main"    class="lmap"></canvas>
+        <canvas id="scatter-main" class="overlay"></canvas>
+        <canvas id="cross-main"  class="overlay"></canvas>
+      </div>
+      <div class="canvas-footer">
+        <span class="coord-mono" id="coord-main">z = (—, —)</span>
+        <span class="class-pill" id="nearest-main"></span>
+        <span style="flex:1"></span>
+        <label class="check-label">
+          <input type="checkbox" id="chk-scatter-main" checked> Class overlay
+        </label>
+      </div>
+
+      <!-- Interpolation panel lives here, under the canvas -->
+      <div class="interp-panel locked" id="interp-panel-main">
+        <h3>Interpolation A → B</h3>
+        <div id="interp-status-main" class="interp-status">Click two points on the map above to activate interpolation.</div>
+        <div id="interp-controls-main" style="display:none;">
+          <input type="range" id="interp-slider-main" min="0" max="100" value="50">
+          <div class="interp-tick-row">
+            <span>Point A</span>
+            <span id="interp-t-main">t = 0.50</span>
+            <span>Point B</span>
+          </div>
+          <div class="interp-images">
+            <img class="ipin a" id="interp-a-main" src="" alt="A">
+            <div class="imid-wrap">
+              <div class="iline"></div>
+              <img class="imid" id="interp-mid-main" src="" alt="mid">
+              <div class="iline"></div>
+            </div>
+            <img class="ipin b" id="interp-b-main" src="" alt="B">
+          </div>
+          <div class="interp-hint">Click a third time on the map to reset and choose new points.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="scard">
+        <div class="scard-head">Decoded image</div>
+        <div class="preview-row">
+          <div class="preview-img-box"><img id="preview-main" src="" alt=""></div>
+          <div>
+            <div class="preview-class" id="label-main">Hover to decode</div>
+            <div class="preview-desc"  id="sub-main">Move your cursor over the latent map to see what the decoder produces at that point in z-space.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scard">
+        <div class="scard-head">Clothing classes</div>
+        <p style="font-size:.77rem;color:var(--muted);margin-bottom:10px;line-height:1.6;">
+          Each color = one of 10 Fashion-MNIST categories. Click a label to hide/show it on the map.
+        </p>
+        <div class="legend-grid" id="legend-main"></div>
+      </div>
+
+      <div class="scard">
+        <div class="scard-head">What am I seeing?</div>
+        <p style="font-size:.8rem;color:var(--muted);line-height:1.7;">
+          The background is the decoder's output at every grid point in latent space.
+          Similar clothing items cluster nearby because the encoder maps similar inputs to nearby regions.
+          <br><br>
+          The colored dots are real test images projected into the same 2D space by the encoder. Notice how they align with the background image content!
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout blue">
+    <span class="callout-icon">💡</span>
+    <div>
+      <p><strong>Hover</strong> anywhere on the map to decode that latent point. Notice how similar items occupy nearby regions — boots cluster together, as do bags, T-shirts, and trousers.</p>
+      <p><strong>Click once</strong> to pin point A (purple marker), then <strong>click again</strong> to pin point B (pink). The interpolation panel will activate so you can drag a slider to morph between the two items.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ── Section 3: KL Divergence ─────────────────────────────────────────── -->
+<section id="kl-section" class="page-section full-bleed">
+<div class="inner">
+  <div class="eyebrow">Core Concept</div>
+  <h2 class="sh">What Does <span>KL Divergence</span> Do?</h2>
+  <p class="lead">
+    The KL divergence term is what separates a VAE from a plain autoencoder.
+    It constrains the encoder to map every input to a distribution close to a standard normal N(0, I).
+    This seemingly simple constraint has a dramatic effect on the <strong>structure</strong> of the learned latent space.
+  </p>
+
+  <div class="kl-grid">
+    <!-- AE side -->
+    <div class="kl-card">
+      <h3 style="color:var(--red);">❌ &nbsp; Without KL Divergence</h3>
+      <canvas id="kl-canvas-ae" class="kl-canvas"></canvas>
+      <ul class="kl-points">
+        <li class="kl-point">The encoder places each class's representations wherever minimizes reconstruction loss — no other constraint.</li>
+        <li class="kl-point">Classes end up scattered arbitrarily, with <strong>large empty gaps</strong> between clusters.</li>
+        <li class="kl-point">Points in the gaps were never seen during training, so the decoder outputs <strong>noise or nonsense</strong> there.</li>
+        <li class="kl-point">Interpolating between two items crosses these dead zones — no smooth transition is possible.</li>
+        <li class="kl-point">The space is not <em>continuous</em>: you can't freely sample new points and expect meaningful outputs.</li>
+      </ul>
+    </div>
+    <!-- VAE side -->
+    <div class="kl-card">
+      <h3 style="color:var(--green);">✓ &nbsp; With KL Divergence</h3>
+      <canvas id="kl-canvas-vae" class="kl-canvas"></canvas>
+      <ul class="kl-points">
+        <li class="kl-point">All encoder distributions are pulled toward N(0, I) — compact, centered, and <strong>overlapping</strong>.</li>
+        <li class="kl-point">The region near the origin is <em>densely filled</em> with meaningful content — no dead zones.</li>
+        <li class="kl-point">Neighboring latent points decode to <strong>similar images</strong> — the space is smooth and continuous.</li>
+        <li class="kl-point">Interpolating between two items always produces plausible outputs at every step.</li>
+        <li class="kl-point">You can <em>sample any point</em> from N(0, I) and generate a novel, realistic clothing image.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="insight-box">
+    <h3>The Key Trade-Off</h3>
+    <p>
+      KL divergence acts as a <strong>regularizer on the latent space</strong>. By pushing all distributions toward N(0, I),
+      it forces the encoder to use overlapping, compact regions — the decoder must then learn smooth, consistent mappings
+      across the entire space. The cost is slightly worse reconstruction accuracy (the encoder can't perfectly memorize
+      each input's exact location), but the benefit is a <em>continuous, navigable latent space</em> where every point
+      generates something meaningful. This trade-off is precisely what makes VAEs useful as <strong>generative models</strong>
+      rather than just compression tools.
+    </p>
+  </div>
+</div>
+</section>
+
+<!-- ── Section 4: Comparison ─────────────────────────────────────────────── -->
+<section id="comparison" class="page-section">
+  <div class="eyebrow">Side-by-Side Comparison</div>
+  <h2 class="sh">VAE vs. Plain <span>Autoencoder</span></h2>
+  <p class="lead">
+    Both models use the <strong>identical encoder and decoder architectures</strong>, trained on the same Fashion-MNIST data
+    for the same number of epochs. The only difference is whether the KL divergence term is included in the loss.
+    Hover over both maps and compare what you see.
+  </p>
+
+  <div class="cmp-grid">
+    <!-- VAE -->
+    <div class="cmp-col">
+      <div class="cmp-header">
+        <h3>Variational Autoencoder</h3>
+        <span class="badge bvae">With KL</span>
+      </div>
+      <div class="canvas-wrap" id="wrap-cmp-vae">
+        <canvas id="map-cmp-vae"    class="lmap"></canvas>
+        <canvas id="scatter-cmp-vae" class="overlay"></canvas>
+        <canvas id="cross-cmp-vae"  class="overlay"></canvas>
+      </div>
+      <div class="cmp-preview">
+        <img class="cmp-img" id="preview-cmp-vae" src="" alt="">
+        <div>
+          <div class="cmp-class" id="class-cmp-vae">Hover to decode</div>
+          <div class="cmp-coord" id="coord-cmp-vae">z = (—, —)</div>
+        </div>
+      </div>
+      <div class="obs-card">
+        <strong>Smooth and organized.</strong> The space is continuously filled — similar items cluster together
+        and transitions between regions are gradual. Every point decodes to a recognizable clothing image.
+        Notice how the scatter dots align with the content of the decoded background.
+      </div>
+    </div>
+
+    <!-- AE -->
+    <div class="cmp-col">
+      <div class="cmp-header">
+        <h3>Plain Autoencoder</h3>
+        <span class="badge bae">No KL</span>
+      </div>
+      <div class="canvas-wrap" id="wrap-cmp-ae">
+        <canvas id="map-cmp-ae"    class="lmap"></canvas>
+        <canvas id="scatter-cmp-ae" class="overlay"></canvas>
+        <canvas id="cross-cmp-ae"  class="overlay"></canvas>
+      </div>
+      <div class="cmp-preview">
+        <img class="cmp-img" id="preview-cmp-ae" src="" alt="">
+        <div>
+          <div class="cmp-class" id="class-cmp-ae">Hover to decode</div>
+          <div class="cmp-coord" id="coord-cmp-ae">z = (—, —)</div>
+        </div>
+      </div>
+      <div class="obs-card">
+        <strong>Fragmented and gappy.</strong> Without KL, the encoder places clusters anywhere convenient,
+        leaving large unoccupied regions. Hover over those empty-looking areas — the decoder produces noise
+        because it was never trained on those latent coordinates.
+      </div>
+    </div>
+  </div>
+
+  <div class="callout purple" style="margin-top:24px;">
+    <span class="callout-icon">🔍</span>
+    <div>
+      <p><strong>Try this:</strong> Hover over the same (z₁, z₂) coordinate on both maps simultaneously.
+      On the VAE side you'll see a recognizable clothing item; on the AE side the same coordinate often falls
+      in a gap and produces a blurry, meaningless output — because the AE was never trained to decode that region.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ── Section 5: Interpolation ─────────────────────────────────────────── -->
+<section id="interpolation" class="page-section">
+  <div class="eyebrow">Interactive Feature</div>
+  <h2 class="sh">Smooth <span>Interpolation</span></h2>
+  <p class="lead">
+    A key test of any latent space is: can you smoothly interpolate between two points and get meaningful images at every step?
+    Because the VAE's KL term enforces continuity, you can pick any two clothing items and walk a straight path between them —
+    the decoder produces a plausible image throughout.
+  </p>
+
+  <div class="steps-grid">
+    <div class="step-card">
+      <div class="step-num">1</div>
+      <div class="step-title">Go to the Latent Space section</div>
+      <div class="step-desc">Scroll up to the "Explore the VAE Latent Space" section and hover over the map to find two clothing items you want to morph between.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">2</div>
+      <div class="step-title">Click to pin A, then B</div>
+      <div class="step-desc">Click once to place pin A (shown in purple on the map). Hover to a new location and click again to place pin B (pink). A line connects them.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">3</div>
+      <div class="step-title">Drag the slider</div>
+      <div class="step-desc">The interpolation panel under the canvas activates. Drag the slider to walk from A (t=0) to B (t=1) and watch the image morph continuously.</div>
+    </div>
+  </div>
+
+  <p style="font-size:.88rem;color:var(--muted);line-height:1.8;max-width:700px;margin-bottom:24px;">
+    The VAE decoder handles this gracefully because the KL term enforces a continuous prior.
+    Every point between A and B lies in a region close to N(0, I), so the decoder encountered similar inputs during training.
+    Try interpolating between very different categories — a sneaker and a bag — and watch the morphing happen step by step.
+    A plain autoencoder <em>cannot</em> do this reliably because the path between two points crosses uninformative dead zones.
+  </p>
+
+  <div class="callout blue">
+    <span class="callout-icon">↑</span>
+    <div>
+      <p>The interpolation controls are embedded directly in the <strong>Latent Space Explorer</strong> section above — scroll up, pin two points, and the slider activates automatically.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Fashion-MNIST VAE Latent Space Explorer &nbsp;·&nbsp;
+  Built with PyTorch + vanilla JS &nbsp;·&nbsp;
+  Dataset: Fashion-MNIST (Zalando Research, MIT License)
+</footer>
+
+<!-- ── Data + Scripts ────────────────────────────────────────────────────── -->
+<script src="data.js"></script>
+<script>
+/* ── Constants ──────────────────────────────────────────────────────────── */
+const CLASS_COLORS = [
+  "#60a5fa","#f87171","#34d399","#fbbf24","#a78bfa",
+  "#fb923c","#38bdf8","#f472b6","#4ade80","#e879f9"
+];
+
+/* ── State ──────────────────────────────────────────────────────────────── */
+const mainState = { pinA: null, pinB: null };
+const _hidden   = new Set();
+
+/* ── DOM helper ─────────────────────────────────────────────────────────── */
+const $ = id => document.getElementById(id);
+
+/* ── Grid / latent helpers ──────────────────────────────────────────────── */
+// Grid was built with z2 from -range (row 0) to +range (last row).
+// Canvas y=0 is top and corresponds to z2=+range, so we invert the row index.
+function gridIdx(nx, ny, S) {
+  const col = Math.max(0, Math.min(S - 1, Math.floor(nx * S)));
+  const row = Math.max(0, Math.min(S - 1, S - 1 - Math.floor(ny * S)));
+  return { col, row };
+}
+
+function normToLatent(nx, ny, range) {
+  return {
+    z1: (nx * 2 - 1) * range,
+    z2: ((1 - ny) * 2 - 1) * range,
+  };
+}
+
+function latentToNorm(z1, z2, range) {
+  return {
+    nx: (z1 / range + 1) / 2,
+    ny: 1 - (z2 / range + 1) / 2,
+  };
+}
+
+function gridImg(grid, col, row) {
+  const r = Math.max(0, Math.min(grid.length - 1, row));
+  const c = Math.max(0, Math.min(grid[0].length - 1, col));
+  return "data:image/png;base64," + grid[r][c];
+}
+
+function interpImg(grid, nx1, ny1, nx2, ny2, t, S) {
+  const ax = nx1 * (S - 1), ay = (1 - ny1) * (S - 1);
+  const bx = nx2 * (S - 1), by = (1 - ny2) * (S - 1);
+  const col = Math.round(Math.max(0, Math.min(S - 1, ax + (bx - ax) * t)));
+  const row = Math.round(Math.max(0, Math.min(S - 1, ay + (by - ay) * t)));
+  return gridImg(grid, col, row);
+}
+
+function nearestClass(scatter, nx, ny, range) {
+  const { z1, z2 } = normToLatent(nx, ny, range);
+  let best = null, bestD = Infinity;
+  for (const pt of scatter) {
+    const d = (pt.z[0] - z1) ** 2 + (pt.z[1] - z2) ** 2;
+    if (d < bestD) { bestD = d; best = pt; }
+  }
+  return best;
+}
+
+/* ── Draw latent map ────────────────────────────────────────────────────── */
+async function drawMap(canvasId, grid) {
+  const canvas = $(canvasId);
+  const wrap   = canvas.parentElement;
+  const S      = grid.length;
+  const cellPx = Math.max(1, Math.floor(Math.min(wrap.clientWidth, wrap.clientHeight) / S));
+  const size   = cellPx * S;
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+
+  const tmp = document.createElement("canvas");
+  tmp.width = tmp.height = 28;
+  const tctx = tmp.getContext("2d");
+
+  for (let row = 0; row < S; row++) {
+    for (let col = 0; col < S; col++) {
+      await new Promise(res => {
+        const img = new Image();
+        img.onload = () => { tctx.drawImage(img, 0, 0); ctx.drawImage(tmp, col * cellPx, row * cellPx, cellPx, cellPx); res(); };
+        img.src = "data:image/png;base64," + grid[row][col];
+      });
+    }
+  }
+  return size;
+}
+
+/* ── Draw scatter ───────────────────────────────────────────────────────── */
+function drawScatter(canvasId, scatter, size, range, show) {
+  const canvas = $(canvasId);
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, size, size);
+  if (!show) return;
+  for (const pt of scatter) {
+    if (_hidden.has(pt.label)) continue;
+    const { nx, ny } = latentToNorm(pt.z[0], pt.z[1], range);
+    ctx.beginPath();
+    ctx.arc(nx * size, ny * size, 3, 0, Math.PI * 2);
+    ctx.fillStyle   = CLASS_COLORS[pt.label] + "bb";
+    ctx.fill();
+    ctx.strokeStyle = "#000a"; ctx.lineWidth = 0.5; ctx.stroke();
+  }
+}
+
+/* ── Draw crosshair ─────────────────────────────────────────────────────── */
+function drawCross(canvasId, nx, ny, size, pinA, pinB) {
+  const canvas = $(canvasId);
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, size, size);
+
+  if (nx < 0) return; // off canvas
+  const px = nx * size, py = ny * size;
+
+  ctx.strokeStyle = "rgba(255,255,255,.4)";
+  ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, size); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(size, py); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fill();
+
+  function drawPin(p, color, letter) {
+    const ax = p.nx * size, ay = p.ny * size;
+    if (pinA && pinB) {
+      ctx.beginPath(); ctx.moveTo(pinA.nx * size, pinA.ny * size);
+      ctx.lineTo(pinB.nx * size, pinB.ny * size);
+      ctx.strokeStyle = "#a78bfa66"; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(ax, ay, 8, 0, Math.PI * 2);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 9px system-ui";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(letter, ax, ay);
+  }
+  if (pinA) drawPin(pinA, "#a78bfa", "A");
+  if (pinB) drawPin(pinB, "#f472b6", "B");
+}
+
+/* ── KL diagram canvases ────────────────────────────────────────────────── */
+function drawKLDiagram(canvasId, isVAE) {
+  const canvas = $(canvasId);
+  const W = canvas.clientWidth || 400;
+  const H = 150;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#060910"; ctx.fillRect(0, 0, W, H);
+
+  // Each class gets an ellipse
+  const cx = W / 2, cy = H / 2;
+  const classes = VAE_DATA.classNames.length;
+  const rng = (seed, mn, mx) => mn + ((seed * 9301 + 49297) % 233280) / 233280 * (mx - mn);
+
+  for (let i = 0; i < classes; i++) {
+    const seed = i * 1234 + 5678;
+    let ex, ey, rx, ry;
+    if (isVAE) {
+      // Compact, overlapping, near origin
+      ex = cx + rng(seed,    -30,  30);
+      ey = cy + rng(seed+1,  -20,  20);
+      rx = rng(seed+2, 22, 38);
+      ry = rng(seed+3, 16, 28);
+    } else {
+      // Scattered, large, sparse
+      ex = rng(seed,    W * .1, W * .9);
+      ey = rng(seed+1,  H * .1, H * .9);
+      rx = rng(seed+2, 18, 32);
+      ry = rng(seed+3, 12, 22);
+    }
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, rx, ry, rng(seed+4, 0, Math.PI), 0, Math.PI * 2);
+    ctx.fillStyle   = CLASS_COLORS[i] + "33";
+    ctx.fill();
+    ctx.strokeStyle = CLASS_COLORS[i] + "99";
+    ctx.lineWidth = 1.5; ctx.stroke();
+
+    // Center dot
+    ctx.beginPath(); ctx.arc(ex, ey, 3, 0, Math.PI * 2);
+    ctx.fillStyle = CLASS_COLORS[i]; ctx.fill();
+  }
+
+  if (isVAE) {
+    // Draw N(0,I) circle
+    ctx.beginPath(); ctx.arc(cx, cy, 50, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(59,130,246,.3)"; ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(59,130,246,.5)"; ctx.font = "10px system-ui";
+    ctx.textAlign = "center"; ctx.fillText("N(0, I)", cx, cy + 64);
+  }
+}
+
+/* ── Build legend ───────────────────────────────────────────────────────── */
+function buildLegend(legendId) {
+  const el = $(legendId);
+  VAE_DATA.classNames.forEach((name, i) => {
+    const item = document.createElement("div");
+    item.className = "legend-item";
+    item.innerHTML = `<div class="ldot" style="background:${CLASS_COLORS[i]}"></div>${name}`;
+    item.addEventListener("click", () => {
+      _hidden.has(i) ? _hidden.delete(i) : _hidden.add(i);
+      item.style.opacity = _hidden.has(i) ? "0.3" : "1";
+      refreshScatters();
+    });
+    el.appendChild(item);
+  });
+}
+
+/* ── Scatter refresh ────────────────────────────────────────────────────── */
+let _sizes = {};
+function refreshScatters() {
+  const show = $("chk-scatter-main").checked;
+  const range = VAE_DATA.gridRange;
+  if (_sizes.main)    drawScatter("scatter-main",    VAE_DATA.vaeScatter, _sizes.main,    range, show);
+  if (_sizes.cmpVae)  drawScatter("scatter-cmp-vae", VAE_DATA.vaeScatter, _sizes.cmpVae,  range, true);
+  if (_sizes.cmpAe)   drawScatter("scatter-cmp-ae",  VAE_DATA.aeScatter,  _sizes.cmpAe,   range, true);
+}
+
+/* ── Setup main explorer (full interactivity + interpolation) ───────────── */
+function setupMainExplorer() {
+  const grid    = VAE_DATA.vaeGrid;
+  const scatter = VAE_DATA.vaeScatter;
+  const range   = VAE_DATA.gridRange;
+  const S       = grid.length;
+  const wrapEl  = $("wrap-main");
+  const mapC    = $("map-main");
+
+  function normFromEvent(e) {
+    const r = mapC.getBoundingClientRect();
+    return {
+      nx: Math.max(0, Math.min(1, (e.clientX - r.left)  / r.width)),
+      ny: Math.max(0, Math.min(1, (e.clientY - r.top)   / r.height)),
+    };
+  }
+
+  function updateHover(nx, ny) {
+    const sz = _sizes.main;
+    const { col, row } = gridIdx(nx, ny, S);
+    const src = gridImg(grid, col, row);
+    $("preview-main").src = src;
+
+    const { z1, z2 } = normToLatent(nx, ny, range);
+    $("coord-main").textContent = `z = (${z1.toFixed(2)}, ${z2.toFixed(2)})`;
+
+    const near = nearestClass(scatter, nx, ny, range);
+    if (near) {
+      const name = VAE_DATA.classNames[near.label];
+      $("label-main").textContent   = name;
+      $("nearest-main").textContent = name;
+      $("nearest-main").style.color = CLASS_COLORS[near.label];
+      $("sub-main").textContent = `Nearest cluster: ${name}. The KL term ensures smooth, continuous transitions as you move through this region.`;
+    }
+
+    drawCross("cross-main", nx, ny, sz, mainState.pinA, mainState.pinB);
+
+    // Tooltip
+    const tt = $("tooltip");
+    tt.style.display = "flex";
+    $("tt-img").src = src;
+    $("tt-class").textContent = near ? VAE_DATA.classNames[near.label] : "";
+    $("tt-class").style.color = near ? CLASS_COLORS[near.label] : "#c4b5fd";
+    $("tt-coord").textContent = `z = (${z1.toFixed(2)}, ${z2.toFixed(2)})`;
+    $("tt-hint").textContent  = mainState.pinA && !mainState.pinB ? "Click to pin point B" : mainState.pinA ? "Click to reset" : "Click to pin point A";
+  }
+
+  function updateInterp() {
+    if (!mainState.pinA || !mainState.pinB) return;
+    const t = $("interp-slider-main").value / 100;
+    $("interp-t-main").textContent = `t = ${t.toFixed(2)}`;
+    $("interp-mid-main").src = interpImg(grid, mainState.pinA.nx, mainState.pinA.ny,
+                                               mainState.pinB.nx, mainState.pinB.ny, t, S);
+  }
+
+  wrapEl.addEventListener("mousemove", e => {
+    const { nx, ny } = normFromEvent(e);
+    updateHover(nx, ny);
+    const tt = $("tooltip");
+    tt.style.left = (e.clientX + 16) + "px";
+    tt.style.top  = (e.clientY - 50) + "px";
+  });
+
+  wrapEl.addEventListener("mouseleave", () => {
+    $("tooltip").style.display = "none";
+    drawCross("cross-main", -1, -1, _sizes.main, mainState.pinA, mainState.pinB);
+  });
+
+  wrapEl.addEventListener("click", e => {
+    const { nx, ny } = normFromEvent(e);
+    const { col, row } = gridIdx(nx, ny, S);
+    const src = gridImg(grid, col, row);
+
+    if (!mainState.pinA) {
+      mainState.pinA = { nx, ny, src };
+      $("interp-a-main").src = src;
+    } else if (!mainState.pinB) {
+      mainState.pinB = { nx, ny, src };
+      $("interp-b-main").src = src;
+      // Activate interpolation UI
+      $("interp-panel-main").classList.remove("locked");
+      $("interp-status-main").style.display = "none";
+      $("interp-controls-main").style.display = "block";
+      updateInterp();
+    } else {
+      // Reset
+      mainState.pinA = null; mainState.pinB = null;
+      $("interp-panel-main").classList.add("locked");
+      $("interp-status-main").style.display = "block";
+      $("interp-controls-main").style.display = "none";
+      $("interp-a-main").src = ""; $("interp-b-main").src = ""; $("interp-mid-main").src = "";
+    }
+    updateHover(nx, ny);
+  });
+
+  $("interp-slider-main").addEventListener("input", updateInterp);
+  $("chk-scatter-main").addEventListener("change", refreshScatters);
+}
+
+/* ── Setup comparison panel (hover only) ───────────────────────────────── */
+function setupCmpPanel(key, grid, scatter) {
+  const range   = VAE_DATA.gridRange;
+  const S       = grid.length;
+  const wrapId  = `wrap-cmp-${key}`;
+  const mapId   = `map-cmp-${key}`;
+  const sizeKey = key === "vae" ? "cmpVae" : "cmpAe";
+
+  const wrapEl = $(wrapId);
+  const mapC   = $(mapId);
+
+  function normFromEvent(e) {
+    const r = mapC.getBoundingClientRect();
+    return {
+      nx: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+      ny: Math.max(0, Math.min(1, (e.clientY - r.top)  / r.height)),
+    };
+  }
+
+  wrapEl.addEventListener("mousemove", e => {
+    const { nx, ny } = normFromEvent(e);
+    const sz = _sizes[sizeKey];
+    const { col, row } = gridIdx(nx, ny, S);
+    const src = gridImg(grid, col, row);
+
+    $(`preview-cmp-${key}`).src = src;
+    const { z1, z2 } = normToLatent(nx, ny, range);
+    $(`coord-cmp-${key}`).textContent = `z = (${z1.toFixed(2)}, ${z2.toFixed(2)})`;
+
+    const near = nearestClass(scatter, nx, ny, range);
+    if (near) {
+      $(`class-cmp-${key}`).textContent = VAE_DATA.classNames[near.label];
+      $(`class-cmp-${key}`).style.color = CLASS_COLORS[near.label];
+    }
+
+    drawCross(`cross-cmp-${key}`, nx, ny, sz, null, null);
+
+    const tt = $("tooltip");
+    tt.style.display = "flex";
+    $("tt-img").src = src;
+    $("tt-class").textContent = near ? VAE_DATA.classNames[near.label] : "";
+    $("tt-class").style.color = near ? CLASS_COLORS[near.label] : "#c4b5fd";
+    $("tt-coord").textContent = `z = (${z1.toFixed(2)}, ${z2.toFixed(2)})`;
+    $("tt-hint").textContent  = "";
+    tt.style.left = (e.clientX + 16) + "px";
+    tt.style.top  = (e.clientY - 50) + "px";
+  });
+
+  wrapEl.addEventListener("mouseleave", () => {
+    $("tooltip").style.display = "none";
+    drawCross(`cross-cmp-${key}`, -1, -1, _sizes[sizeKey], null, null);
+  });
+}
+
+/* ── Main init ──────────────────────────────────────────────────────────── */
+async function init() {
+  if (typeof VAE_DATA === "undefined") {
+    $("loading").querySelector("p").textContent = "⚠ data.js not found — run train.py first!";
+    return;
+  }
+
+  // Draw KL diagrams immediately (fast, synchronous-ish)
+  drawKLDiagram("kl-canvas-ae",  false);
+  drawKLDiagram("kl-canvas-vae", true);
+
+  // Build legend
+  buildLegend("legend-main");
+
+  // Draw all three maps in parallel
+  $("loading").querySelector("p").textContent = "Rendering three latent maps (VAE main, VAE comparison, AE comparison)…";
+  const [mainSz, cmpVaeSz, cmpAeSz] = await Promise.all([
+    drawMap("map-main",    VAE_DATA.vaeGrid),
+    drawMap("map-cmp-vae", VAE_DATA.vaeGrid),
+    drawMap("map-cmp-ae",  VAE_DATA.aeGrid),
+  ]);
+
+  _sizes.main   = mainSz;
+  _sizes.cmpVae = cmpVaeSz;
+  _sizes.cmpAe  = cmpAeSz;
+
+  // Sync overlay canvas sizes
+  ["scatter-main","cross-main"].forEach(id => { $(id).width = $(id).height = mainSz; });
+  ["scatter-cmp-vae","cross-cmp-vae"].forEach(id => { $(id).width = $(id).height = cmpVaeSz; });
+  ["scatter-cmp-ae","cross-cmp-ae"].forEach(id => { $(id).width = $(id).height = cmpAeSz; });
+
+  // Draw scatters
+  refreshScatters();
+
+  // Setup interactivity
+  setupMainExplorer();
+  setupCmpPanel("vae", VAE_DATA.vaeGrid, VAE_DATA.vaeScatter);
+  setupCmpPanel("ae",  VAE_DATA.aeGrid,  VAE_DATA.aeScatter);
+
+  // Hide loading
+  $("loading").style.display = "none";
+}
+
+window.addEventListener("load", init);
+</script>
+</body>
+</html>
